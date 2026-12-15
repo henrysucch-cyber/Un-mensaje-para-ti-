@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Un regalo para ti</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #0f172a;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      overflow: hidden;
+      font-family: sans-serif;
+      touch-action: none;
+    }
+    canvas {
+      background: linear-gradient(to bottom, #0f172a, #1e293b);
+      max-width: 100%;
+      max-height: 100%;
+    }
+  </style>
+</head>
+<body>
+<canvas id="juego"></canvas>
+
+<script>
+  const canvas = document.getElementById('juego');
+  const ctx = canvas.getContext('2d');
+  canvas.width = 360;
+  canvas.height = 640;
+
+  const frases = [
+    "Holaa!!",
+    "Hice este espacio para decirte",
+    "Lo mucho que te aprecio 🙂",
+    "Talvez nunca te lo dije pero...",
+    "has sido mi persona especial este año✨",
+    "Me caistes muy bien",
+    "Y me encariñé contigo 🙃",
+    "Talvez por tus chistes raros",
+    "O esa risa loca que contagia 😆",
+    "Y como es el último fin de año que comparto contigo",
+    "Solo quería darte las gracias",
+    "Por cada risa y momentos juntos ✨✨",
+    "Que forman parte",
+    "De este afecto que te tengo",
+    "Recuerda que cuentas conmigo siempre ✋🏼",
+    "Te deseo lo mejor del 2027",
+    "Espero hagas cambios en tu vida 😊",
+    "Y....",
+    "¡Feliz Navii-dad!❤️"
+  ];
+
+  let indiceFrase = 0;
+  let juegoTerminado = false;
+  let mensajeActual = "Desliza tu dedo para atrapar los regalos";
+
+  const jugador = { x: 160, y: 560, ancho: 40, alto: 40, emoji: "🎅" };
+  const regalo = { x: 150, y: 50, tamanio: 35, velocidad: 3.2, emoji: "🎁" };
+
+  const copos = Array.from({ length: 45 }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    radio: Math.random() * 2.5 + 1,
+    velocidad: Math.random() * 1.2 + 0.5
+  }));
+  // --- MELODÍA DE PIANO MELANCÓLICA (DESPEDIDA NOSTÁLGICA) ---
+  let audioCtx = null;
+  let musicaActiva = false;
+  let silenciado = false;
+  let indiceCompas = 0;
+
+  // Progresión emotiva en La menor: Am -> Fmaj7 -> C -> G -> Dm -> E7
+  // Formato: [notaMelodia, [acorde...], duracionMs]
+  const melodiaNostalgica = [
+    // Compás 1: Am (La menor)
+    [329.63, [110.00, 164.81, 220.00], 650], // Mi4
+    [392.00, [], 650],                       // Sol4
+    [440.00, [], 900],                       // La4
+    [392.00, [], 500],                       // Sol4
+
+    // Compás 2: Fmaj7 (Fa mayor séptima)
+    [349.23, [87.31, 130.81, 174.61, 220.00], 700], // Fa4
+    [329.63, [], 650],                              // Mi4
+    [293.66, [], 1100],                             // Re4
+
+    // Compás 3: C (Do mayor cálido)
+    [329.63, [130.81, 196.00, 261.63], 700], // Mi4
+    [392.00, [], 650],                       // Sol4
+    [523.25, [], 900],                       // Do5
+    [493.88, [], 500],                       // Si4
+
+    // Compás 4: G (Sol mayor suave)
+    [440.00, [98.00, 146.83, 196.00, 246.94], 750], // La4
+    [392.00, [], 1200],                             // Sol4
+
+    // Compás 5: Dm (Re menor nostálgico)
+    [349.23, [146.83, 220.00, 293.66], 650], // Fa4
+    [329.63, [], 650],                       // Mi4
+    [293.66, [], 850],                       // Re4
+    [261.63, [], 550],                       // Do4
+
+    // Compás 6: E7 -> Am (Cierre emotivo)
+    [246.94, [164.81, 207.65, 293.66], 950], // Si3
+    [220.00, [110.00, 164.81, 220.00], 1500], // La3
+    [0, [], 700]                             // Silencio suave antes de repetir
+  ];
+
+  function tocarNotaPiano(freq, duracion, volumen) {
+    const osc = audioCtx.createOscillator();
+    const oscArmonico = audioCtx.createOscillator();
+    const filtro = audioCtx.createBiquadFilter();
+    const gain = audioCtx.createGain();
+
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+
+    // Segundo oscilador suave para simular la resonancia de un piano
+    oscArmonico.type = 'triangle';
+    oscArmonico.frequency.value = freq;
+
+    filtro.type = 'lowpass';
+    filtro.frequency.value = 650; // Tono íntimo y apagado
+
+    const tiempo = audioCtx.currentTime;
+    const segundos = duracion / 1000;
+
+    gain.gain.setValueAtTime(0.001, tiempo);
+    gain.gain.linearRampToValueAtTime(volumen, tiempo + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0008, tiempo + segundos + 0.4);
+
+    osc.connect(filtro);
+    oscArmonico.connect(filtro);
+    filtro.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start(tiempo);
+    oscArmonico.start(tiempo);
+    osc.stop(tiempo + segundos + 0.45);
+    oscArmonico.stop(tiempo + segundos + 0.45);
+  }
+
+  function iniciarMusica() {
+    if (musicaActiva) return;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AudioContext();
+    musicaActiva = true;
+    tocarCompasNostalgico();
+  }
+
+  function tocarCompasNostalgico() {
+    if (!musicaActiva) return;
+    const [nota, acorde, duracion] = melodiaNostalgica[indiceCompas];
+
+    if (!silenciado && audioCtx.state === 'running') {
+      if (nota > 0) {
+        tocarNotaPiano(nota, duracion + 250, 0.085);
+      }
+      if (acorde.length > 0) {
+        acorde.forEach(freqAcorde => {
+          tocarNotaPiano(freqAcorde, duracion + 800, 0.028);
+        });
+      }
+    }
+
+    indiceCompas = (indiceCompas + 1) % melodiaNostalgica.length;
+    setTimeout(tocarCompasNostalgico, duracion);
+  }
+
+  function tocarSonidoPunto() {
+    if (!audioCtx || silenciado) return;
+    tocarNotaPiano(440.00, 350, 0.07); // La4 suave
+    setTimeout(() => tocarNotaPiano(523.25, 450, 0.07), 120); // Do5 suave
+  }
+
+  function manejarToque(clientX, clientY) {
+    iniciarMusica();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    const rect = canvas.getBoundingClientRect();
+    const posX = (clientX - rect.left) * (canvas.width / rect.width);
+    const posY = (clientY - rect.top) * (canvas.height / rect.height);
+    if (posX > canvas.width - 50 && posY < 50) {
+      silenciado = !silenciado;
+      return;
+    }
+    jugador.x = Math.max(0, Math.min(canvas.width - jugador.ancho, posX - jugador.ancho / 2));
+  }
+
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    manejarToque(e.touches[0].clientX, e.touches[0].clientY);
+  }, { passive: false });
+
+  canvas.addEventListener('touchstart', (e) => {
+    manejarToque(e.touches[0].clientX, e.touches[0].clientY);
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (e.buttons === 1) manejarToque(e.clientX, e.clientY);
+  });
+
+  function actualizar() {
+    for (let c of copos) {
+      c.y += c.velocidad;
+      if (c.y > canvas.height) {
+        c.y = -5;
+        c.x = Math.random() * canvas.width;
+      }
+    }
+    if (juegoTerminado) return;
+
+    regalo.y += regalo.velocidad;
+    if (regalo.y > canvas.height) {
+      regalo.y = -40;
+      regalo.x = Math.random() * (canvas.width - 40);
+    }
+
+    if (jugador.x < regalo.x + regalo.tamanio && jugador.x + jugador.ancho > regalo.x &&
+        jugador.y < regalo.y + regalo.tamanio && jugador.y + jugador.alto > regalo.y) {
+      tocarSonidoPunto();
+      mensajeActual = frases[indiceFrase++];
+      if (indiceFrase >= frases.length) juegoTerminado = true;
+      else { regalo.y = -40; regalo.x = Math.random() * (canvas.width - 40); }
+    }
+  }
+
+  function dibujarTexto(texto, x, y, maxAncho, alturaLinea) {
+    const palabras = texto.split(' ');
+    let linea = '';
+    for (let n = 0; n < palabras.length; n++) {
+      const prueba = linea + palabras[n] + ' ';
+      if (ctx.measureText(prueba).width > maxAncho && n > 0) {
+        ctx.fillText(linea, x, y);
+        linea = palabras[n] + ' ';
+        y += alturaLinea;
+      } else linea = prueba;
+    }
+    ctx.fillText(linea, x, y);
+  }
+
+  function dibujar() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+    ctx.beginPath();
+    for (let c of copos) {
+      ctx.moveTo(c.x, c.y);
+      ctx.arc(c.x, c.y, c.radio, 0, Math.PI * 2);
+    }
+    ctx.fill();
+
+    ctx.font = "22px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(silenciado ? "🔇" : "🔊", canvas.width - 15, 32);
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 18px sans-serif";
+    ctx.textAlign = "center";
+    dibujarTexto(mensajeActual, canvas.width / 2, 75, 310, 26);
+
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "14px sans-serif";
+    ctx.fillText(`Recuerdos: ${indiceFrase} / ${frases.length}`, canvas.width / 2, 30);
+
+    if (!juegoTerminado) {
+      ctx.font = "35px sans-serif";
+      ctx.fillText(regalo.emoji, regalo.x + 17, regalo.y + 30);
+      ctx.fillText(jugador.emoji, jugador.x + 20, jugador.y + 30);
+    } else {
+      ctx.font = "60px sans-serif";
+      ctx.fillText("🎄✨❤️", canvas.width / 2, 340);
+      ctx.fillStyle = "#fbbf24";
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText("¡Feliz Navii-dad!", canvas.width / 2, 400);
+    }
+  }
+
+  function bucle() { actualizar(); dibujar(); requestAnimationFrame(bucle); }
+  bucle();
+</script>
+</body>
+</html>
